@@ -3,6 +3,11 @@ Transform: AWS::Serverless-2016-10-31
 Description: Frost Guard registration, forecasts, alerts and private voice delivery
 
 Parameters:
+  FrontendOrigin:
+    Type: String
+    Default: 'http://localhost:5173'
+    Description: Browser origin without a trailing slash
+    AllowedPattern: '^https://[a-zA-Z0-9.-]+(:[0-9]+)?$|^http://localhost:5173$'
   AdvisoryMode:
     Type: String
     Default: local
@@ -159,6 +164,12 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: "$default"
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref FrontendOrigin
+        AllowHeaders: [Authorization, Content-Type]
+        AllowMethods: [GET, POST, OPTIONS]
+        MaxAge: 600
       Auth:
         Authorizers:
           FarmerJwt:
