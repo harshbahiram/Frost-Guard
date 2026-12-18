@@ -1,0 +1,146 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Frost Guard API and private farmer registration
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, prod]
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Timeout: 30
+    MemorySize: 512
+    Architectures: [x86_64]
+    Environment:
+      Variables:
+        APP_NAME: Frost Guard
+        APP_ENV: !Ref Environment
+        APP_VERSION: "0.1.0"
+        DEBUG: "false"
+
+Resources:
+  FarmerPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+
+  FarmerClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref FarmerPool
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+
+  FarmersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: farmer_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: farmer_id
+          KeyType: HASH
+
+  ForecastCache:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: location_key
+          AttributeType: S
+      KeySchema:
+        - AttributeName: location_key
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+
+  FrostGuardApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: "$default"
+      Auth:
+        Authorizers:
+          FarmerJwt:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub "https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${FarmerPool}"
+              audience:
+                - !Ref FarmerClient
+
+  FrostGuardFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub frost-guard-api-${Environment}
+      CodeUri: ../backend/
+      Handler: app.main.handler
+      Environment:
+        Variables:
+          FORECAST_CACHE_TABLE: !Ref ForecastCache
+          FARMERS_TABLE: !Ref FarmersTable
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource:
+                - !GetAtt FarmersTable.Arn
+                - !GetAtt ForecastCache.Arn
+      Events:
+        RootEndpoint:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FrostGuardApi
+            Path: /
+            Method: GET
+        HealthEndpoint:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FrostGuardApi
+            Path: /health
+            Method: GET
+        RegisterFarmer:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FrostGuardApi
+            Path: /farmers/me
+            Method: POST
+            Auth:
+              Authorizer: FarmerJwt
+        MyForecast:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FrostGuardApi
+            Path: /farmers/me/forecast
+            Method: GET
+            Auth:
+              Authorizer: FarmerJwt
+        ReadFarmer:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FrostGuardApi
+            Path: /farmers/me
+            Method: GET
+            Auth:
+              Authorizer: FarmerJwt
+
+Outputs:
+  ApiUrl:
+    Value: !Sub "https://${FrostGuardApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+  FunctionArn:
+    Value: !GetAtt FrostGuardFunction.Arn
+  UserPoolId:
+    Value: !Ref FarmerPool
+  UserPoolClientId:
+    Value: !Ref FarmerClient

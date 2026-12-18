@@ -2,3 +2,5 @@ fastapi
 mangum
 pydantic-settings
 python-dotenv
+boto3>=1.42,<2
+httpx>=0.28,<1

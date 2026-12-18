@@ -1,6 +1,9 @@
 from fastapi import FastAPI
 from mangum import Mangum
 
+from app.api.farmers import router as farmers_router
+from app.api.forecast import router as forecast_router
+
 app = FastAPI(
     title="Frost Guard API",
     description=("Intelligent agricultural frost detection, early-warning and advisory system."),
@@ -31,6 +34,9 @@ def health_check() -> dict[str, str]:
         "version": app.version,
     }
 
+
+app.include_router(farmers_router)
+app.include_router(forecast_router)
 
 # AWS Lambda-compatible ASGI handler.
 handler = Mangum(app, lifespan="off")
