@@ -1,0 +1,8 @@
+-r requirements.txt
+
+uvicorn[standard]
+pytest
+pytest-cov
+pytest-asyncio
+httpx
+ruff
