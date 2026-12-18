@@ -3,6 +3,10 @@ Transform: AWS::Serverless-2016-10-31
 Description: Frost Guard registration, forecasts, alerts and private voice delivery
 
 Parameters:
+  AdvisoryMode:
+    Type: String
+    Default: local
+    AllowedValues: [local, bedrock]
   DemoAdminSub:
     Type: String
     Default: ''
@@ -172,6 +176,7 @@ Resources:
       Handler: app.main.handler
       Environment:
         Variables:
+          QA_MODE: !Ref AdvisoryMode
           DEMO_ADMIN_SUB: !Ref DemoAdminSub
           AUDIO_BUCKET: !Ref AudioBucket
           ALERTS_TABLE: !Ref AlertsTable
@@ -193,6 +198,11 @@ Resources:
             - Effect: Allow
               Action: [s3:GetObject, s3:PutObject]
               Resource: !Sub '${AudioBucket.Arn}/voice/*'
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-2::foundation-model/amazon.titan-embed-text-v2:0'
+                - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-2::foundation-model/amazon.nova-lite-v1:0'
       Events:
         AlertHistory:
           Type: HttpApi
@@ -207,6 +217,14 @@ Resources:
           Properties:
             ApiId: !Ref FrostGuardApi
             Path: /admin/simulate
+            Method: POST
+            Auth:
+              Authorizer: FarmerJwt
+        AdvisoryQuestion:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FrostGuardApi
+            Path: /advisory/ask
             Method: POST
             Auth:
               Authorizer: FarmerJwt

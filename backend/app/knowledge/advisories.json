@@ -1,0 +1,266 @@
+{
+  "sources": {
+    "usu": {
+      "publisher": "Utah State University Extension",
+      "title": "How to Grow Tomatoes in Your Garden",
+      "url": "https://extension.usu.edu/yardandgarden/research/tomatoes-in-the-garden",
+      "accessed": "2026-12-18",
+      "rights": "Publisher rights retained. Permission to redistribute the original is not assumed. Only original summaries and bibliographic references are bundled."
+    },
+    "az": {
+      "publisher": "University of Arizona",
+      "title": "Frost Protection • AZ 1002",
+      "url": "https://extension.arizona.edu/sites/default/files/2024-08/az1002.pdf#page=3",
+      "accessed": "2026-12-18",
+      "rights": "Publisher rights retained. Permission to redistribute the original is not assumed. Only original summaries and bibliographic references are bundled."
+    },
+    "grape": {
+      "publisher": "University of Minnesota Extension",
+      "title": "Escaping spring frost in the Upper Midwest",
+      "url": "https://blog-fruit-vegetable-ipm.extension.umn.edu/2024/03/escaping-spring-frost-in-upper-midwest.html",
+      "accessed": "2026-12-18",
+      "rights": "Publisher rights retained. Permission to redistribute the original is not assumed. Only original summaries and bibliographic references are bundled."
+    },
+    "sdma": {
+      "publisher": "Maharashtra State Disaster Management Authority",
+      "title": "Do’s and Don’ts",
+      "url": "https://sdma.maharashtra.gov.in/en/dos-and-donts/",
+      "accessed": "2026-12-18",
+      "rights": "Publisher rights retained. Permission to redistribute the original is not assumed. Only original summaries and bibliographic references are bundled."
+    },
+    "imd": {
+      "publisher": "India Meteorological Department",
+      "title": "Agromet advisories for cold weather",
+      "url": "https://mausam.imd.gov.in/backend/assets/aiwfb_pdf/6eddb60a44893a32714a92495b8fada1.pdf#page=17",
+      "accessed": "2026-12-18",
+      "rights": "Publisher rights retained. Permission to redistribute the original is not assumed. Only original summaries and bibliographic references are bundled."
+    },
+    "faq": {
+      "publisher": "India Meteorological Department",
+      "title": "FAQ on Cold Wave",
+      "url": "https://mausam.imd.gov.in/pdfs/heatcolduser/faq.pdf#page=1",
+      "accessed": "2026-12-18",
+      "rights": "Publisher rights retained. Permission to redistribute the original is not assumed. Only original summaries and bibliographic references are bundled."
+    },
+    "uf": {
+      "publisher": "UF/IFAS Extension",
+      "title": "Livestock Launchpad • Raising Goats",
+      "url": "https://blogs.ifas.ufl.edu/desotoco/2026/02/19/livestock-launchpad-a-beginners-guide-to-raising-goats/",
+      "accessed": "2026-12-18",
+      "rights": "Publisher rights retained. Permission to redistribute the original is not assumed. Only original summaries and bibliographic references are bundled."
+    },
+    "umn": {
+      "publisher": "University of Minnesota Extension",
+      "title": "Preparing your cattle for severe winter weather",
+      "url": "https://extension.umn.edu/agriculture/animals-and-livestock/beef/preparing-your-cattle-for-severe-winter-weather",
+      "accessed": "2026-12-18",
+      "rights": "Publisher rights retained. Permission to redistribute the original is not assumed. Only original summaries and bibliographic references are bundled."
+    },
+    "fao": {
+      "publisher": "FAO",
+      "title": "Frost protection • Fundamentals, practice and economics, Vol. 1",
+      "url": "https://www.fao.org/4/y7223e/y7223e08.htm",
+      "accessed": "2026-12-18",
+      "rights": "Publisher rights retained. Permission to redistribute the original is not assumed. Only original summaries and bibliographic references are bundled."
+    },
+    "il": {
+      "publisher": "University of Illinois Extension",
+      "title": "What’s the difference between a frost and a freeze?",
+      "url": "https://extension.illinois.edu/blogs/all-about-weather/2024-10-04-whats-difference-between-frost-and-freeze",
+      "accessed": "2026-12-18",
+      "rights": "Publisher rights retained. Permission to redistribute the original is not assumed. Only original summaries and bibliographic references are bundled."
+    }
+  },
+  "passages": [
+    {
+      "id": "tomato",
+      "source": "usu",
+      "section": "Summary",
+      "topics": [
+        "tomato",
+        "cover"
+      ],
+      "text": {
+        "en": "If frost threatens newly transplanted tomatoes, use a protective row cover or an individual plant cap.",
+        "hi": "पाले का खतरा हो तो हाल में लगाए टमाटर के पौधों की कतार पर आवरण लगाएँ या हर पौधे को अलग से ढकें।",
+        "mr": "दंव पडण्याची शक्यता असल्यास नुकतीच लावलेली टोमॅटोची रोपे ओळीने किंवा एकेक करून झाका."
+      }
+    },
+    {
+      "id": "cover",
+      "source": "az",
+      "section": "Reduce Heat Loss • p. 3",
+      "topics": [
+        "cover",
+        "nursery"
+      ],
+      "text": {
+        "en": "Drape frost cloth over supports so it reaches the soil on every side. Close gaps at the bottom to retain heat from the ground.",
+        "hi": "सहारे पर पाला-रोधी कपड़ा इस तरह डालें कि वह चारों ओर ज़मीन तक पहुँचे। मिट्टी की गर्मी बचाने के लिए नीचे के खुले हिस्से बंद करें।",
+        "mr": "आधारावर दंवरोधक कापड टाका. ते सर्व बाजूंनी जमिनीपर्यंत येऊ द्या. मातीची उष्णता टिकवण्यासाठी तळाशी फटी ठेवू नका."
+      }
+    },
+    {
+      "id": "nursery",
+      "source": "sdma",
+      "section": "Cold Wave / Frost • Agriculture",
+      "topics": [
+        "nursery",
+        "young"
+      ],
+      "text": {
+        "en": "Protect nursery beds and young fruit trees with a shelter such as a straw canopy before a cold spell.",
+        "hi": "शीतलहर आने से पहले नर्सरी और छोटे फलदार पौधों के लिए पुआल का छाजन तैयार करें।",
+        "mr": "थंडीची लाट येण्यापूर्वी रोपवाटिका आणि लहान फळझाडांसाठी गवताचे छप्पर तयार करा."
+      }
+    },
+    {
+      "id": "mulch",
+      "source": "imd",
+      "section": "Agromet advisories for cold wave / low temperatures • p. 17",
+      "topics": [
+        "mulch"
+      ],
+      "text": {
+        "en": "An IMD advisory for parts of northern India suggests crop-residue mulch to help moderate soil temperature. Check whether this suits your crop and district.",
+        "hi": "उत्तर भारत के कुछ क्षेत्रों के लिए मौसम विभाग ने मिट्टी का तापमान संतुलित रखने के लिए फसल अवशेषों से मल्चिंग का सुझाव दिया है। अपनी फसल और जिले की सलाह जाँचें।",
+        "mr": "उत्तर भारतातील काही भागांसाठी हवामान विभागाने मातीचे तापमान स्थिर ठेवण्यास मदत म्हणून पिकांच्या अवशेषांचे आच्छादन सुचवले आहे. तुमच्या पिकासाठी स्थानिक सल्ला तपासा."
+      }
+    },
+    {
+      "id": "grape",
+      "source": "grape",
+      "section": "Spring frost protection strategies • Fruit crop choice",
+      "topics": [
+        "grape",
+        "growth"
+      ],
+      "text": {
+        "en": "New grape shoots are vulnerable to frost. If a main shoot is damaged, a secondary bud may still grow. Check the buds before assuming the whole shoot crop is lost.",
+        "hi": "अंगूर की नई कोंपलों को पाले से नुकसान हो सकता है। मुख्य कोंपल खराब होने पर दूसरी कली से बढ़वार संभव है। पूरा नुकसान मानने से पहले कलियाँ जाँचें।",
+        "mr": "द्राक्षाच्या नव्या फुटींना दंवाचा धोका असतो. मुख्य फूट खराब झाली तरी दुसऱ्या कळीतून वाढ होऊ शकते. पूर्ण नुकसान झाले असे मानण्यापूर्वी कळ्या तपासा."
+      }
+    },
+    {
+      "id": "stage",
+      "source": "fao",
+      "section": "Crop sensitivity and critical temperatures",
+      "topics": [
+        "growth"
+      ],
+      "text": {
+        "en": "The temperature at which injury begins depends on the crop, variety and growth stage. A single forecast temperature cannot establish the amount of damage.",
+        "hi": "नुकसान किस तापमान पर होगा यह फसल, किस्म और बढ़वार की अवस्था पर निर्भर करता है। केवल तापमान के पूर्वानुमान से नुकसान तय नहीं होता।",
+        "mr": "इजेचे तापमान पीक, वाण आणि वाढीच्या अवस्थेनुसार बदलते. केवळ तापमानाच्या अंदाजावरून किती नुकसान होईल हे ठरवता येत नाही."
+      }
+    },
+    {
+      "id": "pocket",
+      "source": "fao",
+      "section": "Site selection and management",
+      "topics": [
+        "pocket"
+      ],
+      "text": {
+        "en": "Cold air flows downhill and can pool in hollows. Compare temperatures in the lowest part of your field with higher ground.",
+        "hi": "ठंडी हवा ढलान से नीचे जाकर गड्ढों में जमा हो सकती है। खेत के निचले और ऊँचे हिस्सों का तापमान अलग-अलग जाँचें।",
+        "mr": "थंड हवा उतारावरून खाली वाहून सखल भागात साचू शकते. शेतातील सखल आणि उंच भागांचे तापमान वेगवेगळे तपासा."
+      }
+    },
+    {
+      "id": "ground",
+      "source": "il",
+      "section": "Frosts occur close to the ground",
+      "topics": [
+        "ground"
+      ],
+      "text": {
+        "en": "On a clear, calm night, air near the ground can cool to freezing while a thermometer higher up still reads above 0 °C. Frost is possible even with a positive forecast.",
+        "hi": "साफ और शांत रात में ज़मीन के पास तापमान जमाव बिंदु तक गिर सकता है, जबकि ऊपर का तापमान 0 °C से अधिक हो। इसलिए पूर्वानुमान शून्य से ऊपर होने पर भी पाला पड़ सकता है।",
+        "mr": "निरभ्र आणि शांत रात्री जमिनीजवळ तापमान गोठणबिंदूपर्यंत उतरू शकते. वरचे तापमान 0 °C पेक्षा जास्त असले तरी दंव पडू शकते."
+      }
+    },
+    {
+      "id": "wave",
+      "source": "faq",
+      "section": "p. 1 • Cold wave criteria",
+      "topics": [
+        "wave"
+      ],
+      "text": {
+        "en": "IMD classifies a cold wave using station temperatures and region-specific criteria. A field frost warning alone does not establish an official cold wave.",
+        "hi": "मौसम विभाग शीतलहर तय करने के लिए मौसम केंद्र का तापमान और क्षेत्र के मानदंड देखता है। केवल खेत में पाले की चेतावनी का अर्थ आधिकारिक शीतलहर नहीं है।",
+        "mr": "हवामान विभाग थंडीची लाट ठरवताना केंद्रावरील तापमान आणि प्रदेशाचे निकष पाहतो. शेतात दंवाची सूचना म्हणजे अधिकृत थंडीची लाट जाहीर झाली असे नाही."
+      }
+    },
+    {
+      "id": "sprinkler",
+      "source": "fao",
+      "section": "Over-plant conventional sprinklers",
+      "topics": [
+        "sprinkler"
+      ],
+      "text": {
+        "en": "Overhead frost sprinklers can worsen damage if water delivery is insufficient. Ask a local specialist to check your system and conditions before using it for frost control.",
+        "hi": "पाले से बचाव के लिए ऊपर से पानी छिड़कने में पानी की आपूर्ति कम हो तो नुकसान बढ़ सकता है। पहले स्थानीय विशेषज्ञ से व्यवस्था और मौसम की जाँच कराएँ।",
+        "mr": "दंवापासून बचावासाठी वरून तुषार सिंचन करताना पाणी कमी पडले तर नुकसान वाढू शकते. वापरण्यापूर्वी स्थानिक तज्ज्ञांकडून यंत्रणा आणि हवामान तपासून घ्या."
+      }
+    },
+    {
+      "id": "goat",
+      "source": "uf",
+      "section": "Housing and Fencing",
+      "topics": [
+        "goat",
+        "shelter"
+      ],
+      "text": {
+        "en": "Keep goats in a dry shelter with fresh air. Block direct wind and rain while preserving ventilation.",
+        "hi": "बकरियों को सूखे, हवादार आश्रय में रखें। सीधी ठंडी हवा और बारिश रोकें, लेकिन हवा का आवागमन बनाए रखें।",
+        "mr": "शेळ्यांना कोरड्या आणि हवेशीर निवाऱ्यात ठेवा. थेट वारा व पाऊस अडवा, पण हवा खेळती राहू द्या."
+      }
+    },
+    {
+      "id": "cow",
+      "source": "umn",
+      "section": "Bedding",
+      "topics": [
+        "cow",
+        "shelter"
+      ],
+      "text": {
+        "en": "Give cattle a sheltered resting area behind a windbreak. Use deep, dry bedding to keep them off wet ground.",
+        "hi": "मवेशियों को हवा से बची जगह पर आराम दें। नम ज़मीन से बचाने के लिए सूखे बिछावन की मोटी तह लगाएँ।",
+        "mr": "गुरांना वाऱ्यापासून आडोसा असलेली जागा द्या. ओल्या जमिनीपासून संरक्षणासाठी कोरड्या अंथरुणाचा जाड थर द्या."
+      }
+    },
+    {
+      "id": "drink",
+      "source": "umn",
+      "section": "Water",
+      "topics": [
+        "cow",
+        "drink"
+      ],
+      "text": {
+        "en": "Check cattle drinking water daily during severe cold. Make sure the animals can still reach and drink it.",
+        "hi": "कड़ाके की ठंड में रोज़ जाँचें कि मवेशी पीने के पानी तक पहुँच पा रहे हैं और पानी पी सकते हैं।",
+        "mr": "कडाक्याच्या थंडीत दररोज तपासा की गुरांना पिण्याच्या पाण्यापर्यंत पोहोचता येते आणि पाणी पिता येते."
+      }
+    },
+    {
+      "id": "shelter",
+      "source": "sdma",
+      "section": "Cold Wave / Frost • Animal Husbandry / Livestock",
+      "topics": [
+        "animals",
+        "shelter"
+      ],
+      "text": {
+        "en": "Move exposed livestock and poultry into shelter during a cold wave. Keep the space dry and free of smoke.",
+        "hi": "शीतलहर में खुले में रहने वाले पशुओं और मुर्गियों को आश्रय में ले जाएँ। जगह सूखी और धुएँ से मुक्त रखें।",
+        "mr": "थंडीच्या लाटेत उघड्यावरील जनावरे आणि कोंबड्या निवाऱ्यात आणा. जागा कोरडी आणि धूरमुक्त ठेवा."
+      }
+    }
+  ]
+}
