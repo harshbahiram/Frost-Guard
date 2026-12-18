@@ -6,3 +6,4 @@ pytest-cov
 pytest-asyncio
 httpx
 ruff
+moto[dynamodb,s3]>=5.1,<6

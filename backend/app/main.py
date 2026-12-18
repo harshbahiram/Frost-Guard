@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from mangum import Mangum
 
+from app.api.alerts import router as alerts_router
 from app.api.farmers import router as farmers_router
 from app.api.forecast import router as forecast_router
 
@@ -35,6 +36,7 @@ def health_check() -> dict[str, str]:
     }
 
 
+app.include_router(alerts_router)
 app.include_router(farmers_router)
 app.include_router(forecast_router)
 
