@@ -1,8 +1,7 @@
 """Short curated notifications. No user text is interpreted as speech markup."""
 
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
-from app.engines.frost import Hour, assess, utc_stamp
 from app.schemas.farmer import FarmerProfile
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -85,9 +84,11 @@ def advice(profile):
     return keys, stock
 
 
-def compose(profile: FarmerProfile, report: dict, *, demo=False) -> dict | None:
+def compose(profile: FarmerProfile, report: dict) -> dict | None:
     if (
         not profile.consent
+        or not profile.alerts_enabled
+        or (profile.minimum_risk == "High" and report.get("risk") != "High")
         or report.get("stale", True)
         or not report.get("alert_eligible")
         or report.get("risk") not in ("Medium", "High")
@@ -103,8 +104,6 @@ def compose(profile: FarmerProfile, report: dict, *, demo=False) -> dict | None:
         i
     ]
     title = ("Frost risk", "पाले का खतरा", "दंवाचा धोका")[i] + " · " + level
-    if demo:
-        title = ("Demo", "डेमो", "नमुना")[i] + " · " + title
     temp = f"{window['min_c']:g}"
     time_range = f"{start:%d/%m %H:%M} – {end:%d/%m %H:%M} IST"
     expected = ("Forecast minimum", "अनुमानित न्यूनतम तापमान", "अंदाजित किमान तापमान")[i]
@@ -133,32 +132,6 @@ def compose(profile: FarmerProfile, report: dict, *, demo=False) -> dict | None:
         "end": window["end_exclusive"],
         "min_c": temp,
         "fetched_at": report["fetched_at"],
-        "simulated": demo,
+        "guidance_mode": "curated",
         "rule_version": report["rule_version"],
-    }
-
-
-def simulated_forecast(profile, now: int):
-    start = now // 3600 * 3600
-    onset = (2 - datetime.fromtimestamp(start, UTC).astimezone(IST).hour) % 24 or 24
-    hours = []
-    for i in range(48):
-        epoch = start + 3600 * i
-        local = datetime.fromtimestamp(epoch, UTC).astimezone(IST)
-        cold = onset <= i < onset + 4
-        hours.append(
-            Hour(
-                epoch=epoch,
-                temperature_c=1 if cold else 12,
-                wind_kmh=3,
-                cloud_pct=15,
-                daylight=6 <= local.hour < 18,
-            )
-        )
-    return {
-        **assess(hours, profile.crops),
-        "stale": False,
-        "alert_eligible": True,
-        "fetched_at": utc_stamp(now),
-        "data_status": "simulated",
     }

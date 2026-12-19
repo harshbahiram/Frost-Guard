@@ -45,3 +45,15 @@ def read_farmer(owner: Owner, response: Response) -> FarmerProfile:
     if not profile:
         raise HTTPException(404, "No farmer profile yet.")
     return profile
+
+
+@router.put("/me")
+def edit_farmer(form: FarmerRegistration, owner: Owner, response: Response) -> FarmerProfile:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        profile = farmers.update_profile(owner, form)
+    except farmers.StoreUnavailable as exc:
+        raise HTTPException(503, "Profile storage unavailable.") from exc
+    if profile is None:
+        raise HTTPException(404, "No farmer profile yet.")
+    return profile

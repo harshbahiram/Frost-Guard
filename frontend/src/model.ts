@@ -9,6 +9,11 @@ export type Farm = {
   latitude: string;
   longitude: string;
   consent: boolean;
+  alerts_enabled?: boolean;
+  minimum_risk?: "Medium" | "High";
+  voice_alerts?: boolean;
+  ai_alerts?: boolean;
+  email_alerts?: boolean;
 };
 export type Hour = {
   time: string;
@@ -20,6 +25,7 @@ export type Hour = {
   reason: string;
 };
 export type Forecast = {
+  weather_risk: Risk;
   min_c: number;
   min_at: string;
   risk: Risk;
@@ -44,7 +50,8 @@ export type Notice = {
   actions: string[];
   created_at: string;
   sources: string[];
-  simulated: boolean;
+  guidance_mode?: "curated" | "ai_prioritized";
+  email_status?: string;
   audio_url?: string;
 };
 export type Answer = {
@@ -89,4 +96,26 @@ export function plot(points: Hour[]) {
     (i * 600) / (temps.length - 1),
     146 - (138 * (v - bottom)) / range,
   ]);
+}
+
+export function chatHistory(turns: { question: string; response?: Answer }[]) {
+  return turns
+    .filter(
+      (x) =>
+        x.response?.status === "answered" && x.response.mode !== "dashboard",
+    )
+    .slice(-3)
+    .map((x) => x.question);
+}
+
+export function temperatureScale(temps: number[]) {
+  const min = Math.min(...temps),
+    max = Math.max(...temps);
+  const step = Math.max(2, Math.ceil((max - min + 2) / 4));
+  const bottom = Math.floor((max + min - 4 * step) / 2);
+  return {
+    step,
+    bottom,
+    yy: (v: number) => 100 - ((v - bottom) / (4 * step)) * 100,
+  };
 }

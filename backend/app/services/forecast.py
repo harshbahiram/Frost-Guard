@@ -60,10 +60,13 @@ def select(rows: list[Hour], now: int) -> list[Hour]:
 
 def download(lat: str, lon: str) -> list[Hour]:
     try:
+        key = os.getenv("OPEN_METEO_API_KEY", "")
+        params = {"apikey": key} if key else {}
         # Request extra hours so a fallback can still cover the full rolling horizon.
         response = httpx.get(
-            URL,
+            "https://customer-api.open-meteo.com/v1/forecast" if key else URL,
             params={
+                **params,
                 "latitude": lat,
                 "longitude": lon,
                 "hourly": ",".join(FIELDS),

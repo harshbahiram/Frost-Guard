@@ -4,9 +4,6 @@ const base = (env.VITE_API_URL || "").replace(/\/$/, "");
 const userPoolId = env.VITE_USER_POOL_ID || "",
   userPoolClientId = env.VITE_USER_POOL_CLIENT_ID || "";
 export const live = configOk(base, userPoolId, userPoolClientId);
-export const invalid = !!(base || userPoolId || userPoolClientId) && !live;
-export const admin = env.VITE_DEMO_ADMIN_SUB;
-export const demo = import.meta.env.DEV;
 async function setup() {
   if (!live) throw Error("Check your SAM settings.");
   const { Amplify } = await import("aws-amplify");
@@ -24,20 +21,20 @@ export class Failed extends Error {
     this.status = status;
   }
 }
-export async function request<T>(path: string, body?: unknown): Promise<T> {
-  const sample = path.startsWith("/demo/");
-  if (sample && !demo) throw Error("Demo disabled");
+export async function request<T>(
+  path: string,
+  body?: unknown,
+  method?: string,
+): Promise<T> {
   const headers = new Headers();
-  if (!sample) {
-    const token = (await (await auth()).fetchAuthSession()).tokens?.accessToken;
-    if (!token) throw new Failed(401);
-    headers.set("Authorization", "Bearer " + token.toString());
-  }
-  if (body) headers.set("Content-Type", "application/json");
-  const response = await fetch((sample ? "" : base) + path, {
+  const token = (await (await auth()).fetchAuthSession()).tokens?.accessToken;
+  if (!token) throw new Failed(401);
+  headers.set("Authorization", "Bearer " + token.toString());
+  if (body !== undefined) headers.set("Content-Type", "application/json");
+  const response = await fetch(base + path, {
     headers,
-    method: body ? "POST" : "GET",
-    body: body ? JSON.stringify(body) : undefined,
+    method: method ?? (body === undefined ? "GET" : "POST"),
+    body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(35000),
     cache: "no-store",
     redirect: "error",

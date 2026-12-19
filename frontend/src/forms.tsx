@@ -167,16 +167,21 @@ export function Registration({
   lang,
   save,
   t,
-  sample,
+  initial,
+  cancel,
 }: {
   lang: Lang;
   save: (f: Farm) => Promise<void>;
   t: T;
-  sample: boolean;
+  initial?: Farm;
+  cancel?: () => void;
 }) {
-  const [items, select] = useState<string[]>([]),
-    [lat, latitude] = useState(""),
-    [lon, longitude] = useState(""),
+  const [items, select] = useState<string[]>([
+      ...(initial?.crops ?? []),
+      ...(initial?.livestock ?? []),
+    ]),
+    [lat, latitude] = useState(initial?.latitude ?? ""),
+    [lon, longitude] = useState(initial?.longitude ?? ""),
     [error, warn] = useState(""),
     [busy, wait] = useState(false),
     [locating, locate] = useState(false);
@@ -213,7 +218,31 @@ export function Registration({
     const data = new FormData(e.currentTarget);
     if (!coordinate(lat, 90) || !coordinate(lon, 180))
       return warn(t("Check coordinates. Use up to 6 decimal places."));
-    if (!items.length) return warn(t("Choose at least one crop or animal."));
+    const custom = (key: string) =>
+      String(data.get(key) ?? "")
+        .split(",")
+        .map((v) => v.trim().toLowerCase())
+        .filter(Boolean);
+    const selectedCrops = Array.from(
+      new Set([
+        ...crops.filter((v) => items.includes(v)),
+        ...custom("other_crops"),
+      ]),
+    );
+    const selectedAnimals = Array.from(
+      new Set([
+        ...animals.filter((v) => items.includes(v)),
+        ...custom("other_animals"),
+      ]),
+    );
+    if (!selectedCrops.length && !selectedAnimals.length)
+      return warn(t("Choose at least one crop or animal."));
+    if (
+      [selectedCrops, selectedAnimals].some(
+        (list) => list.length > 20 || list.some((v) => v.length > 60),
+      )
+    )
+      return warn(t("Use up to 20 entries of 60 characters per category."));
     wait(true);
     warn("");
     try {
@@ -222,8 +251,13 @@ export function Registration({
         village: String(data.get("village")).trim(),
         latitude: lat.trim(),
         longitude: lon.trim(),
-        crops: crops.filter((v) => items.includes(v)),
-        livestock: animals.filter((v) => items.includes(v)),
+        crops: selectedCrops,
+        livestock: selectedAnimals,
+        alerts_enabled: data.has("alerts_enabled"),
+        minimum_risk: data.get("minimum_risk") as "Medium" | "High",
+        voice_alerts: data.has("voice_alerts"),
+        ai_alerts: data.has("ai_alerts"),
+        email_alerts: data.has("email_alerts"),
         language: data.get("language") as Lang,
         consent: data.has("consent"),
       });
@@ -236,13 +270,11 @@ export function Registration({
   return (
     <form className="panel form" onSubmit={submit}>
       <div>
-        <span className="kicker">{t(sample ? "Local demo" : "My farm")}</span>
-        <h1>{t("Create a farm")}</h1>
+        <span className="kicker">{t("My farm")}</span>
+        <h1>{t(initial ? "Edit farm and preferences" : "Create a farm")}</h1>
         <p>
           {t(
-            sample
-              ? "Use sample details. This demo clears when you leave."
-              : "You cannot edit this profile after saving.",
+            "Save your farm location for accurate weather forecasts. You can update it anytime.",
           )}
         </p>
       </div>
@@ -252,6 +284,7 @@ export function Registration({
             {t(k)}
             <input
               name={k.toLowerCase()}
+              defaultValue={k === "Name" ? initial?.name : initial?.village}
               required
               pattern=".*\S.*"
               maxLength={60}
@@ -310,9 +343,31 @@ export function Registration({
           </div>
         </fieldset>
       ))}
+      <div className="pair">
+        <label>
+          {t("Other crops (comma separated)")}
+          <input
+            name="other_crops"
+            maxLength={500}
+            defaultValue={initial?.crops
+              .filter((v) => !crops.includes(v))
+              .join(", ")}
+          />
+        </label>
+        <label>
+          {t("Other animals (comma separated)")}
+          <input
+            name="other_animals"
+            maxLength={500}
+            defaultValue={initial?.livestock
+              .filter((v) => !animals.includes(v))
+              .join(", ")}
+          />
+        </label>
+      </div>
       <label>
         {t("Alert language")}
-        <select name="language" defaultValue={lang}>
+        <select name="language" defaultValue={initial?.language ?? lang}>
           {Object.entries(languages).map(([k, v]) => (
             <option value={k} key={k}>
               {v}
@@ -320,11 +375,74 @@ export function Registration({
           ))}
         </select>
       </label>
+      <fieldset>
+        <legend>{t("Notification preferences")}</legend>
+        <label className="check">
+          <input
+            name="alerts_enabled"
+            type="checkbox"
+            defaultChecked={initial?.alerts_enabled ?? true}
+          />
+          {t("Frost alerts")}
+        </label>
+        <label>
+          {t("Minimum alert risk")}
+          <select
+            name="minimum_risk"
+            defaultValue={initial?.minimum_risk ?? "Medium"}
+          >
+            <option value="Medium">{t("Medium")}</option>
+            <option value="High">{t("High")}</option>
+          </select>
+        </label>
+        <label className="check">
+          <input
+            name="voice_alerts"
+            type="checkbox"
+            defaultChecked={initial?.voice_alerts ?? true}
+          />
+          {t("Voice alerts")}
+        </label>
+        <label className="check">
+          <input
+            name="ai_alerts"
+            type="checkbox"
+            defaultChecked={initial?.ai_alerts ?? false}
+          />
+          {t("AI alert prioritization")}
+        </label>
+        <small>
+          {t("AI can reorder trusted guidance. Personal details are excluded.")}
+        </small>
+        <label className="check">
+          <input
+            name="email_alerts"
+            type="checkbox"
+            defaultChecked={initial?.email_alerts ?? false}
+          />
+          {t("Email alerts")}
+        </label>
+        <small>
+          {t(
+            "Email delivery depends on the configured email service. Web inbox alerts remain available.",
+          )}
+        </small>
+      </fieldset>
       <label className="check">
-        <input name="consent" type="checkbox" required />
+        <input
+          name="consent"
+          type="checkbox"
+          required
+          defaultChecked={initial?.consent ?? false}
+        />
         {t("I agree to store this farm profile and receive web alerts.")}
       </label>
       {error && <p role="alert">{error}</p>}
+      {cancel && (
+        <button type="button" onClick={cancel} disabled={busy}>
+          {t("Cancel")}
+        </button>
+      )}
       <button className="primary" disabled={busy || locating}>
         {busy ? "…" : t("Save farm")}
         <ArrowRight />

@@ -2,35 +2,16 @@
 
 import argparse
 import json
-from pathlib import Path
 
-import uvicorn
 from botocore.exceptions import BotoCoreError, ClientError
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.engines.qa import Question, answer
 from app.services import bedrock_qa
 
-demo = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-demo.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
-
-
-@demo.get("/")
-def home():
-    return FileResponse(Path(__file__).resolve().parents[1] / "web" / "advisor" / "index.html")
-
-
-@demo.post("/advisory/ask")
-def preview(request: Question):
-    # The local browser preview cannot invoke AWS even if QA_MODE is set.
-    return answer(request, cloud=False)
-
 
 def run():
     parser = argparse.ArgumentParser()
-    commands = parser.add_mutually_exclusive_group()
+    commands = parser.add_mutually_exclusive_group(required=True)
     commands.add_argument(
         "--build-index", action="store_true", help="Billable. Build 42 Sydney Titan embeddings."
     )
@@ -45,7 +26,6 @@ def run():
     commands.add_argument("--ask", help="One question, local by default")
     parser.add_argument("--language", choices=["en", "hi", "mr"], default="en")
     parser.add_argument("--bedrock", action="store_true", help="Use a prebuilt index with --ask")
-    parser.add_argument("--port", type=int, default=8766)
     args = parser.parse_args()
     if args.bedrock and not args.ask:
         parser.error("--bedrock requires --ask")
@@ -74,9 +54,6 @@ def run():
             raise SystemExit("See the advisory_fallback stage and code above.")
         if args.bedrock and output["mode"] == "local":
             raise SystemExit("Local filter handled the question before Bedrock.")
-    else:
-        print(f"Local source-based preview at http://127.0.0.1:{args.port}/")
-        uvicorn.run(demo, host="127.0.0.1", port=args.port, access_log=False)
 
 
 if __name__ == "__main__":

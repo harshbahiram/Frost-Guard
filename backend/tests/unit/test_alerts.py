@@ -1,5 +1,6 @@
 import io
 import json
+from datetime import UTC, datetime
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlparse
 
@@ -9,7 +10,8 @@ from botocore.exceptions import ClientError, NoCredentialsError
 from fastapi.testclient import TestClient
 from moto import mock_aws
 
-from app.engines.advisory import compose, simulated_forecast
+from app.engines.advisory import IST, compose
+from app.engines.frost import Hour, assess, utc_stamp
 from app.handlers import alerts as worker
 from app.main import app, handler
 from app.repositories.farmers import register
@@ -80,7 +82,32 @@ def farmer(db):
 
 @pytest.fixture
 def report(farmer):
-    return simulated_forecast(farmer, NOW)
+    return cold_fixture(farmer, NOW)
+
+
+def cold_fixture(profile, now):
+    start = now // 3600 * 3600
+    onset = (2 - datetime.fromtimestamp(start, UTC).astimezone(IST).hour) % 24 or 24
+    hours = []
+    for i in range(48):
+        epoch = start + 3600 * i
+        hour = datetime.fromtimestamp(epoch, UTC).astimezone(IST).hour
+        hours.append(
+            Hour(
+                epoch=epoch,
+                temperature_c=1 if onset <= i < onset + 4 else 12,
+                wind_kmh=3,
+                cloud_pct=15,
+                daylight=6 <= hour < 18,
+            )
+        )
+    return {
+        **assess(hours, profile.crops),
+        "stale": False,
+        "alert_eligible": True,
+        "fetched_at": utc_stamp(now),
+        "data_status": "live",
+    }
 
 
 @pytest.mark.parametrize(
@@ -92,7 +119,7 @@ def report(farmer):
     ],
 )
 def test_localization(farmer, report, lang, word, crop, animal):
-    draft = compose(farmer.model_copy(update={"language": lang}), report, demo=True)
+    draft = compose(farmer.model_copy(update={"language": lang}), report)
     assert word in draft["title"] and "02:30" in draft["message"] and "06:30" in draft["message"]
     assert crop in draft["speech"] and animal in draft["speech"]
     assert len(draft["sources"]) == 4 and len(draft["actions"]) == 4
@@ -123,11 +150,9 @@ def test_duplicate_rolling_window_and_escalation(farmer, report):
         assert service.publish(mr, report, now=NOW + 1) == "text_only"
         assert service.publish(mr, report, now=NOW + 43200) == "duplicate"
         assert service.publish(mr, report, now=NOW + 43201) == "text_only"
-        assert service.publish(mr, report, now=NOW + 43202, demo=True) == "text_only"
-        assert service.publish(mr, report, now=NOW + 43203, demo=True) == "duplicate"
         voice.assert_not_called()
     result = service.inbox("owner", now=NOW + 43203)
-    assert len(result) == 4 and result[0]["simulated"]
+    assert len(result) == 3 and "simulated" not in result[0]
     assert not service.inbox("other", now=NOW)
     assert not service.inbox("owner", now=NOW + 32 * 86400)
 
@@ -213,17 +238,11 @@ def call(owner="owner", post=False):
     )
 
 
-def test_admin_scope(farmer, monkeypatch):
-    assert call(post=True)["statusCode"] == 403
+def test_removed_admin_route(farmer, monkeypatch, report):
     monkeypatch.setenv("DEMO_ADMIN_SUB", "owner")
-    assert call("other", True)["statusCode"] == 403
+    assert call(post=True)["statusCode"] == 404
     with patch.object(service, "synthesize", side_effect=OSError()):
-        result = call(post=True)
-        assert result["statusCode"] == 200, result
-        assert json.loads(call(post=True)["body"])["result"] == "duplicate"
-    response = call()
-    assert "no-store" in response["headers"]["cache-control"]
-    assert json.loads(response["body"])["alerts"][0]["simulated"]
+        service.publish(farmer, report, now=NOW)
     assert json.loads(call("other")["body"]) == {"alerts": []}
 
 
@@ -231,40 +250,52 @@ def test_api_errors(farmer, monkeypatch):
     monkeypatch.setenv("DEMO_ADMIN_SUB", "owner")
     monkeypatch.delenv("ALERTS_TABLE")
     assert call()["statusCode"] == 503
-    assert call(post=True)["statusCode"] == 503
+    assert call(post=True)["statusCode"] == 404
 
 
 def test_no_auth():
     with TestClient(app) as c:
         assert c.get("/farmers/me/alerts").status_code == 401
-        assert c.post("/admin/simulate").status_code == 401
+        assert c.post("/admin/simulate").status_code == 404
 
 
-def test_scheduler(farmer, report, caplog):
-    table = boto3.resource("dynamodb").Table("test-farmers")
-    table.put_item(Item={"farmer_id": "opt-out", "consent": False})
-    table.put_item(Item={"farmer_id": "broken", "consent": True})
+def test_queue_process(farmer, report, caplog):
+    event = {
+        "Records": [
+            {"messageId": "first", "body": json.dumps({"owner": "owner"})},
+            {"messageId": "none", "body": json.dumps({"owner": "missing"})},
+        ]
+    }
     with (
         patch.object(worker, "forecast", return_value=report),
         patch.object(service, "synthesize", side_effect=OSError()),
     ):
-        assert worker.handler({}, None) == {"unavailable": 1, "no_consent": 1, "failed": 1}
-        assert worker.handler({}, None)["duplicate"] == 1
+        assert worker.process(event, None) == {"batchItemFailures": []}
+        assert worker.process(event, None) == {"batchItemFailures": []}
     with patch.object(worker, "forecast", side_effect=ForecastUnavailable):
-        assert worker.handler({}, None)["failed"] == 2
-    assert "Private Demo" not in caplog.text and "73.86" not in caplog.text
+        assert worker.process(event, None) == {"batchItemFailures": [{"itemIdentifier": "first"}]}
+    assert "Private Demo" not in caplog.text
 
 
 def test_pagination():
     table = Mock()
-    table.scan.side_effect = [{"Items": [], "LastEvaluatedKey": {"farmer_id": "z"}}, {"Items": []}]
+    table.scan.side_effect = [
+        {"Items": [{"farmer_id": "owner"}], "LastEvaluatedKey": {"farmer_id": "owner"}},
+        {"Items": []},
+    ]
     with (
-        patch.dict("os.environ", {"FARMERS_TABLE": "test"}),
+        patch.dict("os.environ", {"FARMERS_TABLE": "test", "ALERT_QUEUE_URL": "test-queue"}),
         patch.object(worker.boto3, "resource") as resource,
+        patch.object(worker.boto3, "client") as client,
     ):
         resource.return_value.Table.return_value = table
-        assert worker.handler({}, None) == {}
-        assert table.scan.call_args.kwargs["ExclusiveStartKey"] == {"farmer_id": "z"}
+        client.return_value.send_message_batch.return_value = {"Successful": [{"Id": "0"}]}
+        assert worker.handler({}, None) == {"queued": 1}
+        assert table.scan.call_args.kwargs["ExclusiveStartKey"] == {"farmer_id": "owner"}
+        assert (
+            client.return_value.send_message_batch.call_args.kwargs["Entries"][0]["MessageBody"]
+            == '{"owner": "owner"}'
+        )
 
 
 def test_signing_failure_still_returns_history(farmer, report, monkeypatch):
@@ -279,10 +310,72 @@ def test_signing_failure_still_returns_history(farmer, report, monkeypatch):
     assert entry["audio_status"] == "unavailable" and entry["message"]
 
 
-def test_demo_is_always_four_hours(farmer):
+def test_fixture_has_four_cold_hours(farmer):
     for offset in range(24):
         now = NOW + offset * 3600
-        report = simulated_forecast(farmer, now)
+        report = cold_fixture(farmer, now)
         assert len(report["windows"]) == 1
         assert sum(row["risk"] == "High" for row in report["hourly"]) == 4
-        assert "02:30" in compose(farmer, report, demo=True)["message"]
+        assert "02:30" in compose(farmer, report)["message"]
+
+
+def test_preferences(farmer, report):
+    assert service.publish(farmer.model_copy(update={"alerts_enabled": False}), report) == "skipped"
+    medium = {**report, "risk": "Medium"}
+    assert service.publish(farmer.model_copy(update={"minimum_risk": "High"}), medium) == "skipped"
+    custom = farmer.model_copy(
+        update={"voice_alerts": False, "ai_alerts": True, "email_alerts": True}
+    )
+    with (
+        patch.object(service, "prioritize", side_effect=lambda p, r, a: list(reversed(a))) as ai,
+        patch.object(service, "deliver", return_value="email_sent") as email,
+        patch.object(service, "synthesize") as voice,
+    ):
+        assert service.publish(custom, report, now=NOW) == "text_only"
+        assert service.publish(custom, report, now=NOW) == "duplicate"
+        ai.assert_called_once()
+        email.assert_called_once()
+        voice.assert_not_called()
+    data = service.inbox("owner", now=NOW)[0]
+    assert data["email_status"] == "email_sent" and data["guidance_mode"] == "ai_prioritized"
+    assert data["actions"] == list(reversed(compose(custom, report)["actions"]))
+
+
+def test_old_simulated_records_hidden(farmer, report, db):
+    with patch.object(service, "synthesize", side_effect=OSError()):
+        service.publish(farmer, report, now=NOW)
+    row = next(x for x in db.scan()["Items"] if x["sort_key"].startswith("inbox#"))
+    row["simulated"] = True
+    db.put_item(Item=row)
+    assert service.inbox("owner", now=NOW) == []
+
+
+def test_quota(db):
+    from fastapi import HTTPException
+
+    from app.services.quota import charge
+
+    for _ in range(2):
+        charge("one", limit=2)
+    with pytest.raises(HTTPException) as exc:
+        charge("one", limit=2)
+    assert exc.value.status_code == 429
+    charge("two", limit=2)
+
+
+@pytest.mark.parametrize(
+    "output,valid",
+    [("[1,0]", True), ("[0,0]", False), ("[true,0]", False), ("No", False), ("[0,1,2]", False)],
+)
+def test_alert_ai_reorders_only(farmer, report, monkeypatch, output, valid):
+    from app.services import alert_ai, bedrock_qa
+
+    monkeypatch.setenv("QA_MODE", "bedrock")
+    with patch.object(bedrock_qa, "runtime") as runtime:
+        runtime.return_value.converse.return_value = {
+            "stopReason": "end_turn",
+            "output": {"message": {"content": [{"text": output}]}},
+        }
+        result = alert_ai.prioritize(farmer, report, ["first", "second"])
+        assert result == (["second", "first"] if valid else None)
+        assert "Private Test Village" not in str(runtime.call_args_list)

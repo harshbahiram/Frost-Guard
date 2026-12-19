@@ -161,3 +161,26 @@ def test_storage_failure_is_private(error):
         for response in [invoke(), invoke("POST", FORM)]:
             assert response["statusCode"] == 503
             assert "private internal details" not in response["body"]
+
+
+def test_update_real_profile(table):
+    assert invoke("PUT", FORM)["statusCode"] == 404
+    before = json.loads(invoke("POST", FORM)["body"])
+    changed = {
+        **FORM,
+        "latitude": 19.1,
+        "language": "mr",
+        "alerts_enabled": False,
+        "minimum_risk": "High",
+        "voice_alerts": False,
+        "ai_alerts": True,
+        "email_alerts": True,
+    }
+    assert invoke("PUT", changed, sub="someone-else")["statusCode"] == 404
+    result = invoke("PUT", changed)
+    assert result["statusCode"] == 200
+    data = json.loads(result["body"])
+    assert data["created_at"] == before["created_at"] and data["consent_at"] == before["consent_at"]
+    assert data["language"] == "mr" and not data["alerts_enabled"] and data["email_alerts"]
+    assert json.loads(invoke()["body"]) == data
+    assert TestClient(app).put("/farmers/me", json=changed).status_code == 401

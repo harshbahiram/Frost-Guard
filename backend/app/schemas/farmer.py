@@ -20,6 +20,11 @@ class FarmerRegistration(BaseModel):
     crops: list[Label] = Field(default_factory=list, max_length=20)
     livestock: list[Label] = Field(default_factory=list, max_length=20)
     consent: StrictBool
+    alerts_enabled: StrictBool = True
+    minimum_risk: Literal["Medium", "High"] = "Medium"
+    voice_alerts: StrictBool = True
+    ai_alerts: StrictBool = False
+    email_alerts: StrictBool = False
 
     @field_validator("consent")
     @classmethod

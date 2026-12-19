@@ -49,3 +49,27 @@ def get_profile(owner: str) -> FarmerProfile | None:
     except (BotoCoreError, ClientError) as exc:
         raise StoreUnavailable from exc
     return FarmerProfile.model_validate(item) if item else None
+
+
+def update_profile(owner: str, form: FarmerRegistration) -> FarmerProfile | None:
+    previous = get_profile(owner)
+    if previous is None:
+        return None
+    record = FarmerProfile(
+        **form.model_dump(),
+        farmer_id=owner,
+        created_at=previous.created_at,
+        consent_at=previous.consent_at,
+    )
+    item = record.model_dump()
+    for key in ("consent_at", "created_at"):
+        item[key] = item[key].isoformat()
+    try:
+        _table().put_item(Item=item, ConditionExpression="attribute_exists(farmer_id)")
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return None
+        raise StoreUnavailable from exc
+    except BotoCoreError as exc:
+        raise StoreUnavailable from exc
+    return record

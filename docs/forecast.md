@@ -1,44 +1,11 @@
-# Frost Guard forecast
+# Frost Guard live forecast
 
-The authenticated GET /farmers/me/forecast route uses the signed-in user's profile.
-The caller cannot pass another account ID or a location. The API returns 401 for
-missing identity, 404 for no profile and 503 when storage or usable weather is missing.
-Calls to plain local Uvicorn have no API Gateway claims. Use the CLI demo for local
-checks without Cognito. This feature reads on demand. No notifications are sent.
-
-## Installation and checks
-
-From the Phase 3 repository root in PowerShell with the virtual environment active,
-point $kit to the downloaded ZIP. Python runs the archive directly. Its default is a
-preview. The installer backs up modified files under the system temporary folder and
-stops at conflicts. For manual integration see the new files and template in the ZIP.
-The installer adds the forecast router next to the farmer router and adds httpx to
-the runtime requirements.
-
-~~~powershell
-$kit = Join-Path $HOME 'Downloads\FrostGuard-Weather.zip'
-python "$kit"
-python "$kit" --apply
-python -m pip install -r backend/requirements-dev.txt
-python -m pip check
-python -m ruff check backend
-python -m ruff format --check backend
-python -m pytest backend/tests -q --cov=backend/app --cov-report=term-missing
-python backend/forecast_demo.py
-python backend/forecast_demo.py --live
-sam validate --lint -t infrastructure/template.yaml --region ap-southeast-2 --profile frostguard
-sam build --use-container -t infrastructure/template.yaml --region ap-southeast-2
-~~~
-
-The last command requires Docker Desktop with Linux containers. The optional live
-demo sends only a fixed Pune location to Open-Meteo. The offline demo uses a
-fictional night with an expected high from 01:30 to 06:30 IST on 19 December 2026.
-No demo profile, forecast or alert is written to a farmer's account.
+Authenticated GET /farmers/me/forecast retrieves actual weather using the signed-in profile's coordinates. The API returns 401 for missing identity, 404 for missing profile and 503 when no recent usable weather is available. Coordinates are rounded to two decimals for weather requests and cache keys. On-demand reads and the hourly worker share the cache. The paid weather provider option and deployment instructions are in docs/production.md.
 
 ## Interpret the report
 
 The report covers the current UTC hour and the next 47 hourly slots. Time stamps
-use UTC. The local demo displays IST while Sydney is the AWS deployment region.
+use UTC. The frontend displays IST while Sydney is the AWS deployment region.
 An hourly sample represents the slot starting at its timestamp. Window ends are
 exclusive and estimated to hourly resolution. The risk windows join neighboring
 hours with the same non-low severity. Forecast air temperature at two metres
@@ -47,7 +14,7 @@ does not measure frost at ground or leaf level.
 The prototype uses the BRD's illustrative thresholds in app/engines/frost.py.
 At or below 2 °C the weather risk is High. At or below 4 °C it is also High
 during darkness with wind at most 5 km/h and cloud cover at most 25%. Otherwise
-up to 6 °C is Medium and warmer is Low. These wind and cloud settings are demo
+up to 6 °C is Medium and warmer is Low. These wind and cloud settings are design
 assumptions. Recognized sensitive crops promote Medium to High only. This keeps
 warm forecasts at Low for every crop. Other names use the weather baseline.
 Rules have no measured accuracy or calibration. They do not diagnose cold waves

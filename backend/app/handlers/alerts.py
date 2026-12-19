@@ -1,15 +1,15 @@
-"""Hourly pilot worker. Never trust event input as an account ID or a simulated forecast."""
+"""Scheduled fan-out. The queue carries internal owner keys, never forecast data."""
 
+import json
 import logging
 import os
-from collections import Counter
 
 import boto3
 from pydantic import ValidationError
 
-from app.schemas.farmer import FarmerProfile
-from app.services.alerts import AWS_ERRORS, publish
-from app.services.forecast import ForecastUnavailable, forecast
+from app.repositories.farmers import get_profile
+from app.services.alerts import publish
+from app.services.forecast import forecast
 
 log = logging.getLogger(__name__)
 log.setLevel(logging.INFO)
@@ -17,32 +17,45 @@ log.setLevel(logging.INFO)
 
 def handler(event, context):
     table = boto3.resource("dynamodb").Table(os.environ["FARMERS_TABLE"])
-    counts = Counter()
-    options = {"Limit": 25}
+    queue = os.environ["ALERT_QUEUE_URL"]
+    sqs = boto3.client("sqs")
+    count = 0
+    params = {"ProjectionExpression": "farmer_id", "Limit": 250}
     while True:
-        page = table.scan(**options)
-        for item in page["Items"]:
-            try:
-                if item.get("consent") is not True:
-                    counts["no_consent"] += 1
-                    continue
-                profile = FarmerProfile.model_validate(item)
-                report = forecast(profile.latitude, profile.longitude, profile.crops)
-                result = publish(profile, report)
-                counts[result] += 1
-                log.info(
-                    "decision=%s risk=%s status=%s min_c=%s rule=%s",
-                    result,
-                    report["risk"],
-                    report["data_status"],
-                    report["min_c"],
-                    report["rule_version"],
-                )
-            except (ForecastUnavailable, ValidationError, *AWS_ERRORS) as exc:
-                counts["failed"] += 1
-                log.warning("decision=failed type=%s", type(exc).__name__)
+        page = table.scan(**params)
+        ids = [item["farmer_id"] for item in page["Items"]]
+        for i in range(0, len(ids), 10):
+            result = sqs.send_message_batch(
+                QueueUrl=queue,
+                Entries=[
+                    {"Id": str(j), "MessageBody": json.dumps({"owner": owner})}
+                    for j, owner in enumerate(ids[i : i + 10])
+                ],
+            )
+            if result.get("Failed"):
+                raise RuntimeError("Alert enqueue failed")
+            count += len(ids[i : i + 10])
         if not page.get("LastEvaluatedKey"):
             break
-        options["ExclusiveStartKey"] = page["LastEvaluatedKey"]
-    log.info("alert_summary=%s", dict(counts))
-    return dict(counts)
+        params["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+    log.info("queued=%d", count)
+    return {"queued": count}
+
+
+def process(event, context):
+    failures = []
+    for record in event["Records"]:
+        try:
+            body = json.loads(record["body"])
+            profile = get_profile(body["owner"])
+            if profile is None or not profile.consent or not profile.alerts_enabled:
+                continue
+            report = forecast(profile.latitude, profile.longitude, profile.crops)
+            status = publish(profile, report)
+            log.info("alert_decision=%s risk=%s", status, report["risk"])
+        except ValidationError:
+            log.warning("alert_decision=invalid_profile")
+        except Exception as exc:
+            log.warning("alert_failed=%s", type(exc).__name__)
+            failures.append({"itemIdentifier": record["messageId"]})
+    return {"batchItemFailures": failures}

@@ -20,13 +20,13 @@ INDEX = DATA.with_name("titan-index.json")
 DIM = 256
 
 
-def runtime():
+def runtime(*, timeout=None):
     return boto3.client(
         "bedrock-runtime",
         region_name=REGION,
         config=Config(
             connect_timeout=2,
-            read_timeout=3 if os.getenv("AWS_LAMBDA_FUNCTION_NAME") else 8,
+            read_timeout=timeout or (3 if os.getenv("AWS_LAMBDA_FUNCTION_NAME") else 8),
             retries={"total_max_attempts": 1},
         ),
     )

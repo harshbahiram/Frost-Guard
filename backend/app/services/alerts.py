@@ -13,6 +13,8 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from app.engines.advisory import compose
 from app.engines.frost import utc_stamp
+from app.services.alert_ai import prioritize
+from app.services.email_delivery import deliver
 
 DAY = 86400
 CONFIG = Config(
@@ -64,23 +66,22 @@ def synthesize(owner, alert):
     return key
 
 
-def publish(profile, report, *, demo=False, now=None):
-    draft = compose(profile, report, demo=demo)
+def publish(profile, report, *, now=None):
+    draft = compose(profile, report)
     if not draft:
         return "skipped"
     now = int(time.time()) if now is None else now
     owner = profile.farmer_id
     table = os.environ["ALERTS_TABLE"]
     db = client("dynamodb")
-    mode = "test" if demo else "real"
     guard = {
         "farmer_id": owner,
-        "sort_key": f"guard#{mode}#{draft['risk']}",
-        "expires_at": now + (60 if demo else 12 * 3600),
+        "sort_key": f"guard#real#{draft['risk']}",
+        "expires_at": now + 12 * 3600,
     }
     uid = uuid4().hex
     key = {"farmer_id": owner, "sort_key": f"inbox#{now:012d}#{uid}"}
-    wants_audio = draft["language"] in ("en", "hi")
+    wants_audio = profile.voice_alerts and draft["language"] in ("en", "hi")
     record = {
         **key,
         **draft,
@@ -90,6 +91,8 @@ def publish(profile, report, *, demo=False, now=None):
         "delivery": "inbox",
         "audio_status": "pending" if wants_audio else "text_only",
     }
+    if profile.email_alerts:
+        record["email_status"] = "email_pending"
     try:
         db.transact_write_items(
             TransactItems=[
@@ -121,6 +124,27 @@ def publish(profile, report, *, demo=False, now=None):
         ):
             return "duplicate"
         raise
+    if profile.ai_alerts and len(record["actions"]) > 1:
+        order = prioritize(profile, report, record["actions"])
+        if order is not None:
+            record["actions"] = order
+            record["guidance_mode"] = "ai_prioritized"
+            db.update_item(
+                TableName=table,
+                Key=encode(key),
+                UpdateExpression="SET actions = :actions, guidance_mode = :mode",
+                ConditionExpression="attribute_exists(farmer_id)",
+                ExpressionAttributeValues=encode({":actions": order, ":mode": "ai_prioritized"}),
+            )
+    if profile.email_alerts:
+        status = deliver(owner, record)
+        db.update_item(
+            TableName=table,
+            Key=encode(key),
+            UpdateExpression="SET email_status = :status",
+            ConditionExpression="attribute_exists(farmer_id)",
+            ExpressionAttributeValues=encode({":status": status}),
+        )
     if not wants_audio:
         return "text_only"
     try:
@@ -141,7 +165,8 @@ def publish(profile, report, *, demo=False, now=None):
 
 def inbox(owner, *, now=None):
     now = int(time.time()) if now is None else now
-    result = client("dynamodb").query(
+    db = client("dynamodb")
+    options = dict(
         TableName=os.environ["ALERTS_TABLE"],
         KeyConditionExpression="farmer_id = :me AND begins_with(sort_key, :prefix)",
         ExpressionAttributeValues=encode({":me": owner, ":prefix": "inbox#"}),
@@ -150,14 +175,28 @@ def inbox(owner, *, now=None):
         Limit=20,
     )
     entries = []
-    for raw in result["Items"]:
+    records = []
+    for _ in range(10):
+        result = db.query(**options)
+        records.extend(
+            raw
+            for raw in result["Items"]
+            if decode(raw)["expires_at"] > now and not decode(raw).get("simulated", False)
+        )
+        if not result.get("LastEvaluatedKey") or len(records) >= 20:
+            break
+        options["ExclusiveStartKey"] = result["LastEvaluatedKey"]
+    for raw in records:
+        if len(entries) >= 20:
+            break
         item = decode(raw)
-        if item["expires_at"] <= now:
-            continue
         created = int(item.pop("expires_at")) - 30 * DAY
         item.pop("farmer_id")
+        item.pop("simulated", None)
         item.pop("sort_key")
         key = item.pop("audio_key", None)
+        if item.get("email_status") == "email_pending" and now - created >= 300:
+            item["email_status"] = "email_unavailable"
         if item["audio_status"] == "pending" and now - created >= 300:
             item["audio_status"] = "unavailable"
         if item["audio_status"] == "ready":

@@ -10,21 +10,34 @@ Parameters:
     AllowedPattern: '^https://[a-zA-Z0-9.-]+(:[0-9]+)?$|^http://localhost:5173$'
   AdvisoryMode:
     Type: String
-    Default: local
+    Default: bedrock
     AllowedValues: [local, bedrock]
-  DemoAdminSub:
-    Type: String
-    Default: ''
-    AllowedPattern: '^$|^[0-9a-fA-F-]{36}$'
-    Description: Optional Cognito subject of one dedicated demo account
   AlertScheduleState:
     Type: String
-    Default: DISABLED
+    Default: ENABLED
     AllowedValues: [ENABLED, DISABLED]
+  WeatherKeySecret:
+    Type: String
+    Default: ''
+    Description: Optional Secrets Manager secret name containing only the paid Open-Meteo API key
+    AllowedPattern: '^$|^[a-zA-Z0-9/_+=.@-]+$'
+  AlertFromEmail:
+    Type: String
+    Default: ''
+    Description: Optional verified SES sender in Sydney (email delivery)
+  CognitoEmailSourceArn:
+    Type: String
+    Default: ''
+    Description: Optional verified SES identity ARN for Cognito signup mail
   Environment:
     Type: String
     Default: dev
     AllowedValues: [dev, prod]
+
+Conditions:
+  HasWeatherKey: !Not [!Equals [!Ref WeatherKeySecret, '']]
+  HasAlertEmail: !Not [!Equals [!Ref AlertFromEmail, '']]
+  HasCognitoEmail: !Not [!Equals [!Ref CognitoEmailSourceArn, '']]
 
 Globals:
   Function:
@@ -77,6 +90,21 @@ Resources:
             Prefix: voice/
             ExpirationInDays: 7
 
+  AlertDeadLetters:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  AlertQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 540
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt AlertDeadLetters.Arn
+        maxReceiveCount: 3
+
   AlertWorker:
     Type: AWS::Serverless::Function
     Properties:
@@ -86,13 +114,49 @@ Resources:
       Environment:
         Variables:
           FARMERS_TABLE: !Ref FarmersTable
-          FORECAST_CACHE_TABLE: !Ref ForecastCache
-          ALERTS_TABLE: !Ref AlertsTable
-          AUDIO_BUCKET: !Ref AudioBucket
+          ALERT_QUEUE_URL: !Ref AlertQueue
       Policies:
         - Statement:
             - Effect: Allow
               Action: dynamodb:Scan
+              Resource: !GetAtt FarmersTable.Arn
+            - Effect: Allow
+              Action: sqs:SendMessage
+              Resource: !GetAtt AlertQueue.Arn
+      Events:
+        HourlyCheck:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(1 hour)
+            State: !Ref AlertScheduleState
+            FlexibleTimeWindow:
+              Mode: 'OFF'
+
+  AlertProcessor:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: app.handlers.alerts.process
+      Timeout: 90
+      Environment:
+        Variables:
+          FARMERS_TABLE: !Ref FarmersTable
+          OPEN_METEO_API_KEY: !If
+            - HasWeatherKey
+            - !Sub '{{resolve:secretsmanager:${WeatherKeySecret}:SecretString}}'
+            - ''
+          FORECAST_CACHE_TABLE: !Ref ForecastCache
+          ALERTS_TABLE: !Ref AlertsTable
+          AUDIO_BUCKET: !Ref AudioBucket
+          QA_MODE: !Ref AdvisoryMode
+          ALERT_FROM_EMAIL: !Ref AlertFromEmail
+          USER_POOL_ID: !Ref FarmerPool
+      Policies:
+        - SQSPollerPolicy:
+            QueueName: !GetAtt AlertQueue.QueueName
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:GetItem
               Resource: !GetAtt FarmersTable.Arn
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem]
@@ -106,20 +170,65 @@ Resources:
             - Effect: Allow
               Action: s3:PutObject
               Resource: !Sub '${AudioBucket.Arn}/voice/*'
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource: !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-2::foundation-model/amazon.nova-lite-v1:0'
+        - !If
+          - HasAlertEmail
+          - Statement:
+              - Effect: Allow
+                Action: cognito-idp:AdminGetUser
+                Resource: !GetAtt FarmerPool.Arn
+              - Effect: Allow
+                Action: ses:SendEmail
+                Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*'
+                Condition:
+                  StringEquals:
+                    ses:FromAddress: !Ref AlertFromEmail
+          - !Ref AWS::NoValue
       Events:
-        HourlyCheck:
-          Type: ScheduleV2
+        Queue:
+          Type: SQS
           Properties:
-            ScheduleExpression: rate(1 hour)
-            State: !Ref AlertScheduleState
-            FlexibleTimeWindow:
-              Mode: 'OFF'
+            Queue: !GetAtt AlertQueue.Arn
+            BatchSize: 1
+            FunctionResponseTypes: [ReportBatchItemFailures]
+            ScalingConfig:
+              MaximumConcurrency: 5
+
+  AlertQueueAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Messages awaiting investigation in alert DLQ
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt AlertDeadLetters.QueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
 
   FarmerPool:
     Type: AWS::Cognito::UserPool
     Properties:
       UsernameAttributes: [email]
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: true
       AutoVerifiedAttributes: [email]
+      EmailConfiguration: !If
+        - HasCognitoEmail
+        - EmailSendingAccount: DEVELOPER
+          SourceArn: !Ref CognitoEmailSourceArn
+        - !Ref AWS::NoValue
       AccountRecoverySetting:
         RecoveryMechanisms:
           - Name: verified_email
@@ -138,6 +247,8 @@ Resources:
   FarmersTable:
     Type: AWS::DynamoDB::Table
     Properties:
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: farmer_id
@@ -164,11 +275,14 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: "$default"
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 40
+        ThrottlingRateLimit: 20
       CorsConfiguration:
         AllowOrigins:
           - !Ref FrontendOrigin
         AllowHeaders: [Authorization, Content-Type]
-        AllowMethods: [GET, POST, OPTIONS]
+        AllowMethods: [GET, POST, PUT, OPTIONS]
         MaxAge: 600
       Auth:
         Authorizers:
@@ -188,9 +302,12 @@ Resources:
       Environment:
         Variables:
           QA_MODE: !Ref AdvisoryMode
-          DEMO_ADMIN_SUB: !Ref DemoAdminSub
           AUDIO_BUCKET: !Ref AudioBucket
           ALERTS_TABLE: !Ref AlertsTable
+          OPEN_METEO_API_KEY: !If
+            - HasWeatherKey
+            - !Sub '{{resolve:secretsmanager:${WeatherKeySecret}:SecretString}}'
+            - ''
           FORECAST_CACHE_TABLE: !Ref ForecastCache
           FARMERS_TABLE: !Ref FarmersTable
       Policies:
@@ -223,11 +340,19 @@ Resources:
             Method: GET
             Auth:
               Authorizer: FarmerJwt
-        AdminSimulate:
+        UpdateFarmer:
           Type: HttpApi
           Properties:
             ApiId: !Ref FrostGuardApi
-            Path: /admin/simulate
+            Path: /farmers/me
+            Method: PUT
+            Auth:
+              Authorizer: FarmerJwt
+        AdvisorySpeak:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FrostGuardApi
+            Path: /advisory/speak
             Method: POST
             Auth:
               Authorizer: FarmerJwt

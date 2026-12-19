@@ -1,16 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ArrowUpRight,
-  AudioLines,
-  Bell,
-  BookOpen,
-  Send,
-  Square,
-} from "lucide-react";
+import { ArrowUpRight, AudioLines, Bell, Square } from "lucide-react";
 import { request } from "./api";
-import { clock, type Lang, type Notice, type Answer } from "./model";
+import { clock, type Lang, type Notice } from "./model";
 import type { T } from "./words";
-type Props = { sample: boolean; lang: Lang; t: T };
+type Props = { lang: Lang; t: T };
 function halt(audio: HTMLAudioElement | null) {
   if (audio) {
     audio.pause();
@@ -18,12 +11,7 @@ function halt(audio: HTMLAudioElement | null) {
   }
   window.speechSynthesis?.cancel();
 }
-export function Inbox({
-  messages,
-  sample,
-  lang,
-  t,
-}: Props & { messages: Notice[] }) {
+export function Inbox({ messages, lang, t }: Props & { messages: Notice[] }) {
   const [playing, set] = useState(""),
     [error, warn] = useState("");
   const audio = useRef<HTMLAudioElement | null>(null),
@@ -69,7 +57,7 @@ export function Inbox({
         fail();
       }
     };
-    if (!sample && item.audio_url) {
+    if (item.audio_url) {
       try {
         const response = await request<{ alerts: Notice[] }>(
           "/farmers/me/alerts",
@@ -108,6 +96,14 @@ export function Inbox({
             <small>{clock(m.created_at, lang)} IST</small>
           </div>
           <p>{m.message}</p>
+          {m.guidance_mode === "ai_prioritized" && (
+            <small>{t("AI-prioritized guidance")}</small>
+          )}
+          {m.email_status && (
+            <small>
+              {t("Email delivery")} · {t(m.email_status)}
+            </small>
+          )}
           <button className="soft" onClick={() => play(m)}>
             {playing === m.id ? (
               <>
@@ -139,106 +135,6 @@ export function Inbox({
           </div>
         </article>
       ))}
-    </div>
-  );
-}
-export function Ask({ t, sample, lang }: Props) {
-  const [question, edit] = useState(""),
-    [response, show] = useState<Answer>(),
-    [busy, wait] = useState(false),
-    [error, warn] = useState(false);
-  return (
-    <div className="stack">
-      <form
-        className="panel form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          wait(true);
-          warn(false);
-          show(undefined);
-          try {
-            show(
-              await request<Answer>(sample ? "/demo/ask" : "/advisory/ask", {
-                question: question.trim(),
-                language: lang,
-              }),
-            );
-          } catch {
-            warn(true);
-          } finally {
-            wait(false);
-          }
-        }}
-      >
-        <label>
-          {t("Ask about frost, crops or livestock.")}
-          <textarea
-            required
-            disabled={busy}
-            maxLength={400}
-            minLength={3}
-            value={question}
-            onChange={(e) => {
-              edit(e.target.value);
-              show(undefined);
-            }}
-          />
-        </label>
-        <div className="line wrap">
-          {[
-            "How do I protect tomatoes and goats from frost?",
-            "Can frost form above zero?",
-          ].map((k) => (
-            <button
-              key={k}
-              type="button"
-              disabled={busy}
-              className="pill"
-              onClick={() => {
-                edit(t(k));
-                show(undefined);
-              }}
-            >
-              {t(k)}
-            </button>
-          ))}
-        </div>
-        <div className="line wrap between">
-          <small>{t("Keep personal details out of questions.")}</small>
-          <button
-            disabled={busy || question.trim().length < 3}
-            className="primary"
-          >
-            {busy ? "…" : t("Send question")}
-            <Send />
-          </button>
-        </div>
-      </form>
-      {error && <p role="alert">{t("Something went wrong. Try again.")}</p>}
-      {response && (
-        <article
-          className="panel answer"
-          lang={response.language}
-          aria-live="polite"
-        >
-          <div className="line wrap between">
-            <h2>
-              <BookOpen />
-              Frost Guard
-            </h2>
-            <span className="tag">
-              {response.mode} · {response.status}
-            </span>
-          </div>
-          <p>{response.answer}</p>
-          {response.citations.map((c) => (
-            <a key={c.number} href={c.url} target="_blank" rel="noreferrer">
-              [{c.number}] {c.publisher} · {c.title}
-              <ArrowUpRight />
-            </a>
-          ))}
-        </article>
-      )}
     </div>
   );
 }
